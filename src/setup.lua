@@ -89,7 +89,7 @@ local function pointInRect(px, py, r)
     return px >= r.x and px <= r.x + r.w and py >= r.y and py <= r.y + r.h
 end
 
-Setup.TOOLS = { "actors", "tiles", "platforms", "hazards", "decor", "goal" }
+Setup.TOOLS = { "actors", "tiles", "platforms", "hazards", "decor", "goal", "chase", "boss" }
 Setup.BTN_ACTORS = { x = 8, y = 34, w = 98, h = 22 }
 Setup.BTN_TILES = { x = 110, y = 34, w = 86, h = 22 }
 Setup.BTN_PLATFORMS = { x = 200, y = 34, w = 120, h = 22 }
@@ -98,6 +98,25 @@ Setup.BTN_DECOR = { x = 432, y = 34, w = 106, h = 22 }
 Setup.BTN_ADD_COLS = { x = 560, y = 34, w = 92, h = 22 }
 Setup.BTN_ADD_ROWS = { x = 656, y = 34, w = 92, h = 22 }
 Setup.BTN_GOAL = { x = 752, y = 34, w = 112, h = 22 }
+Setup.BTN_CHASE = { x = 876, y = 34, w = 112, h = 22 }
+Setup.BTN_BOSS = { x = 992, y = 34, w = 112, h = 22 }
+
+-- Chase demon tool. Demon fields come first; the selected section's follow.
+Setup.CHASE_PANEL = { x = 876, y = 64, w = 392, h = 476 }
+Setup.CHASE_BTN_TOGGLE = { x = 886, y = 116, w = 176, h = 24 }
+Setup.CHASE_BTN_ADD_SECTION = { x = 1072, y = 116, w = 186, h = 24 }
+Setup.CHASE_LIST_ROWS = 6
+Setup.CHASE_FIELDS = {
+    { key = "startX",   label = "Start X",      step = 16,  min = -2000, max = 8000, decimals = 0 },
+    { key = "delay",    label = "Delay s",      step = 0.1, min = 0,     max = 30,   decimals = 1 },
+    { key = "gap",      label = "Target gap",   step = 10,  min = 50,    max = 2000, decimals = 0 },
+    { key = "minSpeed", label = "Min speed",    step = 5,   min = 0,     max = 1000, decimals = 0 },
+    { key = "maxSpeed", label = "Max speed",    step = 5,   min = 0,     max = 1000, decimals = 0 },
+}
+Setup.CHASE_SECTION_FIELDS = {
+    { key = "tx",    label = "Section column", step = 1, min = 1, max = 240,  decimals = 0 },
+    { key = "speed", label = "Section speed",  step = 5, min = 0, max = 1000, decimals = 0 },
+}
 
 Setup.GOAL_PANEL = { x = 876, y = 64, w = 392, h = 376 }
 Setup.GOAL_BTN_TOGGLE = { x = 886, y = 116, w = 176, h = 24 }
@@ -113,9 +132,10 @@ Setup.PAN_SPEED = 64
 
 Setup.TILE_PANEL = { x = 876, y = 64, w = 392, h = 200 }
 Setup.PLATFORM_PANEL = { x = 876, y = 64, w = 392, h = 300 }
-Setup.PLATFORM_BTN_ADD_GLIDE = { x = 886, y = 102, w = 118, h = 22 }
-Setup.PLATFORM_BTN_ADD_SWING = { x = 1008, y = 102, w = 118, h = 22 }
-Setup.PLATFORM_BTN_DELETE = { x = 1130, y = 102, w = 128, h = 22 }
+Setup.PLATFORM_BTN_ADD_GLIDE = { x = 886, y = 102, w = 88, h = 22 }
+Setup.PLATFORM_BTN_ADD_SWING = { x = 978, y = 102, w = 88, h = 22 }
+Setup.PLATFORM_BTN_ADD_CRUMBLE = { x = 1070, y = 102, w = 96, h = 22 }
+Setup.PLATFORM_BTN_DELETE = { x = 1170, y = 102, w = 88, h = 22 }
 
 Setup.PLATFORM_FIELDS = {
     glide = {
@@ -145,6 +165,9 @@ Setup.HAZARD_BTN_ADD_PLATE = { x = 1006, y = 128, w = 58, h = 22 }
 Setup.HAZARD_BTN_ADD_ECHO = { x = 1066, y = 128, w = 58, h = 22 }
 Setup.HAZARD_BTN_ADD_TARGET = { x = 1126, y = 128, w = 64, h = 22 }
 Setup.HAZARD_BTN_ADD_NET = { x = 1192, y = 128, w = 66, h = 22 }
+Setup.HAZARD_BTN_ADD_LAVA = { x = 886, y = 154, w = 120, h = 22 }
+Setup.HAZARD_BTN_ADD_FIREBALL = { x = 1012, y = 154, w = 120, h = 22 }
+Setup.HAZARD_BTN_ADD_SHIFTER = { x = 1138, y = 154, w = 120, h = 22 }
 
 local CHANNEL_FIELD = { key = "channel", label = "Channel", values = { "", "A", "B", "C", "D" }, decimals = 0 }
 local PULSE_FIELD = { key = "pulse", label = "Pulse s", step = 0.5, min = 0, max = 30, decimals = 1 }
@@ -359,12 +382,12 @@ end
 
 local function hazardListRect(i)
     local p = Setup.HAZARD_PANEL
-    return { x = p.x + 10, y = p.y + 96 + (i - 1) * 20, w = p.w - 20, h = 18 }
+    return { x = p.x + 10, y = p.y + 122 + (i - 1) * 20, w = p.w - 20, h = 18 }
 end
 
 local function hazardFieldRect(i)
     local p = Setup.HAZARD_PANEL
-    return { x = p.x + 10, y = p.y + 228 + (i - 1) * 24, w = p.w - 20, h = 22 }
+    return { x = p.x + 10, y = p.y + 254 + (i - 1) * 24, w = p.w - 20, h = 22 }
 end
 
 local function hazardFieldButtonRects(i)
@@ -372,6 +395,30 @@ local function hazardFieldButtonRects(i)
     local minus = { x = r.x + r.w - 104, y = r.y, w = 22, h = r.h }
     local plus = { x = r.x + r.w - 44, y = r.y, w = 22, h = r.h }
     return minus, plus
+end
+
+local function chaseListRect(i)
+    local p = Setup.CHASE_PANEL
+    return { x = p.x + 10, y = p.y + 232 + (i - 1) * 20, w = p.w - 20, h = 18 }
+end
+
+local function chaseFieldRect(i)
+    local p = Setup.CHASE_PANEL
+    local y = (i <= #Setup.CHASE_FIELDS) and (p.y + 84 + (i - 1) * 24)
+        or (p.y + 362 + (i - #Setup.CHASE_FIELDS - 1) * 24)
+    return { x = p.x + 10, y = y, w = p.w - 20, h = 22 }
+end
+
+local function chaseFieldButtonRects(i)
+    local r = chaseFieldRect(i)
+    return { x = r.x + r.w - 104, y = r.y, w = 22, h = r.h }, { x = r.x + r.w - 44, y = r.y, w = 22, h = r.h }
+end
+
+-- Lists longer than their panel show the page holding the selection.
+-- Returns the first and last index to show.
+local function listPage(selected, count, rows)
+    local first = math.floor(((selected or 1) - 1) / rows) * rows + 1
+    return first, math.min(count, first + rows - 1)
 end
 
 local PLATFORM_LABELS = { glide = "Glide", swing = "Swing", crumble = "Crumble" }
@@ -542,6 +589,7 @@ function Setup.new()
     self.platformFieldIndex = 1
     self.platformDrag = nil
     self.goalDrag = nil
+    self.chaseFieldIndex = 1
     self.hazardConfigs = Hazards.defaultConfigs()
     self.hazardSelected = nil
     self.hazardFieldIndex = 1
@@ -561,8 +609,17 @@ function Setup.new()
     return self
 end
 
+-- Where new pieces appear: the middle of the map area left of the panel.
+function Setup:newPiecePos()
+    local worldW, worldH = self:getWorldSize()
+    local x = self.camX + Setup.HAZARD_PANEL.x * 0.5
+    local y = self.camY + (Setup.WORLD_TOP + Setup.WORLD_BOTTOM) * 0.5
+    local ts = Tilemap.TILE_SIZE
+    return clamp(math.floor(x / ts + 0.5) * ts, 0, worldW), clamp(math.floor(y / ts + 0.5) * ts, 0, worldH)
+end
+
 function Setup:setTool(tool)
-    if tool == "actors" or tool == "tiles" or tool == "platforms" or tool == "hazards" or tool == "decor" or tool == "goal" then
+    if tool == "actors" or tool == "tiles" or tool == "platforms" or tool == "hazards" or tool == "decor" or tool == "goal" or tool == "chase" or tool == "boss" then
         self.tool = tool
         self.dragging = false
         self.patrolDrag = nil
@@ -570,6 +627,8 @@ function Setup:setTool(tool)
         self.hazardDrag = nil
         self.decorDrag = nil
         self.goalDrag = nil
+        self.chaseDrag = nil
+        self.bossDrag = nil
         self.tilePainting = nil
     end
 end
@@ -711,13 +770,13 @@ function Setup:getSelectedPlatform()
 end
 
 function Setup:addPlatform(kind)
-    local worldW, worldH = self:getWorldSize()
+    local x, y = self:newPiecePos()
     local cfg
     if kind == "swing" then
         cfg = {
             kind = "swing",
-            pivotX = worldW * 0.5,
-            pivotY = 64,
+            pivotX = x,
+            pivotY = math.max(64, y - 148),
             length = 148,
             maxAngle = 0.5,
             omega = 1.85,
@@ -726,13 +785,15 @@ function Setup:addPlatform(kind)
             h = 12,
             oneWay = true,
         }
+    elseif kind == "crumble" then
+        cfg = { kind = "crumble", x = x, y = y, w = 64, h = 12 }
     else
         cfg = {
             kind = "glide",
-            x1 = worldW * 0.4,
-            y1 = worldH * 0.45,
-            x2 = worldW * 0.6,
-            y2 = worldH * 0.45,
+            x1 = math.max(0, x - 128),
+            y1 = y,
+            x2 = x + 128,
+            y2 = y,
             w = 72,
             h = 12,
             period = 4.5,
@@ -855,35 +916,41 @@ function Setup:getSelectedHazard()
 end
 
 function Setup:addHazard(kind)
-    local worldW, worldH = self:getWorldSize()
+    local x, y = self:newPiecePos()
     local cfg
     if kind == "bounce" then
         cfg = {
-            kind = "bounce", x = worldW * 0.5, y = worldH * 0.6,
+            kind = "bounce", x = x, y = y,
             w = 96, h = 16, angle = 270, strength = 900,
         }
     elseif kind == "spike" then
         cfg = {
-            kind = "spike", x = worldW * 0.5, y = worldH * 0.6,
+            kind = "spike", x = x, y = y,
             w = 64, h = 16, damage = 20,
         }
     elseif kind == "water" then
         cfg = {
-            kind = "water", x = worldW * 0.5, y = worldH * 0.62,
+            kind = "water", x = x, y = y,
             w = 192, h = 96, buoyancy = 700,
         }
     elseif kind == "net" then
-        cfg = { kind = "net", x = worldW * 0.5, y = worldH * 0.55, w = 80, h = 64, channel = "A" }
+        cfg = { kind = "net", x = x, y = y, w = 80, h = 64, channel = "A" }
     elseif kind == "gate" then
-        cfg = { kind = "gate", x = worldW * 0.5, y = worldH * 0.5, w = 32, h = 96, channel = "A" }
+        cfg = { kind = "gate", x = x, y = y, w = 32, h = 96, channel = "A" }
     elseif kind == "lever" then
-        cfg = { kind = "lever", x = worldW * 0.5, y = worldH * 0.6, w = 28, h = 36, channel = "A" }
+        cfg = { kind = "lever", x = x, y = y, w = 28, h = 36, channel = "A" }
     elseif kind == "plate" then
-        cfg = { kind = "plate", x = worldW * 0.5, y = worldH * 0.62, w = 64, h = 12, channel = "A" }
+        cfg = { kind = "plate", x = x, y = y, w = 64, h = 12, channel = "A" }
     elseif kind == "echo_sensor" then
-        cfg = { kind = "echo_sensor", x = worldW * 0.5, y = worldH * 0.55, w = 28, h = 28, channel = "A" }
+        cfg = { kind = "echo_sensor", x = x, y = y, w = 28, h = 28, channel = "A" }
     elseif kind == "attack_switch" then
-        cfg = { kind = "attack_switch", x = worldW * 0.5, y = worldH * 0.55, w = 28, h = 28, channel = "A" }
+        cfg = { kind = "attack_switch", x = x, y = y, w = 28, h = 28, channel = "A" }
+    elseif kind == "lava" then
+        cfg = { kind = "lava", x = x, y = y, w = 128, h = 32, damage = 15, launch = 560 }
+    elseif kind == "fireball" then
+        cfg = { kind = "fireball", x = x, y = y, w = 24, h = 24, rise = 180, flight = 1.2, period = 2.4, phase = 0, damage = 15 }
+    elseif kind == "shifter" then
+        cfg = { kind = "shifter", x = x, y = y, w = 64, h = 64, dx = 0, dy = -96, time = 0.6, triggerX = math.max(0, x - 160) }
     else
         return
     end
@@ -950,12 +1017,35 @@ function Setup:adjustHazardField(dir)
         cfg[fd.key] = roundTo(value, fd.decimals)
         if cfg.kind == "water" and (fd.key == "w" or fd.key == "h") then
             cfg.points = nil
+        elseif cfg.kind == "fireball" then
+            -- One leap has to finish before the next starts.
+            cfg.period = math.max(cfg.period, cfg.flight)
         end
     end
     self:markLevelDirty()
 end
 
+-- Extra drag handles of a selected shifter (destination, trigger) or fireball (peak).
+function Setup.hazardHandles(cfg)
+    if cfg.kind == "fireball" then
+        return { { part = "rise", x = cfg.x, y = cfg.y - cfg.rise } }
+    elseif cfg.kind == "shifter" then
+        local out = { { part = "trigger", x = cfg.triggerX, y = cfg.y } }
+        if math.abs(cfg.dx) + math.abs(cfg.dy) >= 16 then -- else it would cover the block
+            out[2] = { part = "dest", x = cfg.x + cfg.dx, y = cfg.y + cfg.dy }
+        end
+        return out
+    end
+    return {}
+end
+
 function Setup:hazardHitTest(x, y)
+    local sel = self:getSelectedHazard()
+    for _, h in ipairs(sel and Setup.hazardHandles(sel) or {}) do
+        if dist2(x, y, h.x, h.y) <= 81 then
+            return self.hazardSelected, h.part
+        end
+    end
     for i, cfg in ipairs(self.hazardConfigs) do
         if cfg.kind == "bounce" then
             local ang = math.rad(cfg.angle or 270)
@@ -986,11 +1076,21 @@ function Setup:updateHazardDrag(x, y)
     local orig = drag.orig
     if drag.part == "dir" then
         cfg.angle = math.deg(math.atan2(y - cfg.y, x - cfg.x)) % 360
+    elseif drag.part == "rise" then
+        cfg.rise = clamp(roundTo(cfg.y - y), 16, 800)
+    elseif drag.part == "trigger" then
+        cfg.triggerX = clamp(roundTo(x), 0, worldW)
+    elseif drag.part == "dest" then
+        cfg.dx = clamp(roundTo((x - cfg.x) / 8) * 8, -2048, 2048)
+        cfg.dy = clamp(roundTo((y - cfg.y) / 8) * 8, -2048, 2048)
     else
         local dx = x - drag.startX
         local dy = y - drag.startY
         cfg.x = clamp(orig.x + dx, 0, worldW)
         cfg.y = clamp(orig.y + dy, 0, worldH)
+        if cfg.kind == "shifter" then -- the trigger keeps its distance
+            cfg.triggerX = clamp(orig.triggerX + cfg.x - orig.x, 0, worldW)
+        end
         if cfg.kind == "water" and orig.points then
             cfg.points = {}
             for pi, p in ipairs(orig.points) do
@@ -1238,6 +1338,7 @@ function Setup:applyArchetypeIndex(index)
         self.playerSpawn.stats = defaultStats(def)
     elseif type(self.selected) == "number" and self.enemySpawns[self.selected] then
         local sp = self.enemySpawns[self.selected]
+        if sp.boss then return end -- the Boss tool picks a boss's body
         sp.archetype = def.id
         sp.stats = defaultStats(def)
         self.brushIndex = index
@@ -1416,6 +1517,9 @@ function Setup:fromData(data)
     self.enemySpawns = cloneEnemyList(data.enemySpawns)
     self.lureConfig = Lure.normalizeConfig(data.lure)
     self.chaseConfig = Chase.normalizeConfig(data.chase)
+    self.chaseRemoved, self.chaseSelected, self.chaseDrag = nil, nil, nil
+    self.bossRemoved, self.bossPart, self.bossDrag = nil, nil, nil
+    self.bossFieldIndex = 1
 
     local layout = data.tileLayout or data.layout
     self.tileLayout = normalizeLayout(layout)
@@ -1507,6 +1611,9 @@ end
 
 function Setup:resetDefaults()
     self.chaseConfig = nil
+    self.chaseRemoved, self.chaseSelected, self.chaseDrag = nil, nil, nil
+    self.bossRemoved, self.bossPart, self.bossDrag = nil, nil, nil
+    self.bossFieldIndex = 1
     self.enemySpawns = cloneEnemyList(Setup.DEFAULT_ENEMY_SPAWNS)
     self.objective = normalizeObjective(nil, self.playerSpawn)
     self.lureConfig = Lure.normalizeConfig(nil)
@@ -1595,9 +1702,34 @@ function Setup:keypressed(key)
     elseif key == "o" then
         self:setTool("goal")
         return nil
+    elseif key == "c" then
+        self:setTool("chase")
+        return nil
+    elseif key == "k" then
+        self:setTool("boss")
+        return nil
     end
 
-    if self.tool == "goal" then
+    if self.tool == "boss" then
+        self:bossKeypressed(key)
+    elseif self.tool == "chase" then
+        if key == "[" then
+            self:cycleChaseSection(-1)
+        elseif key == "]" then
+            self:cycleChaseSection(1)
+        elseif key == "delete" or key == "backspace" then
+            self:deleteChaseSelection()
+        elseif key == "-" or key == "_" then
+            self:adjustChaseField(-1)
+        elseif key == "=" or key == "+" then
+            self:adjustChaseField(1)
+        elseif key == "e" then
+            self:toggleChase()
+        elseif key == "escape" then
+            self.chaseSelected = nil
+            self.chaseDrag = nil
+        end
+    elseif self.tool == "goal" then
         if key == "[" then
             self:cycleCarrier(-1)
         elseif key == "]" then
@@ -1713,6 +1845,174 @@ function Setup:keypressed(key)
     return nil
 end
 
+---------------------------------------------------------------------------
+-- Chase demon tool. `chaseSelected` is "demon", a section index or nil.
+
+function Setup:toggleChase()
+    if self.chaseConfig then
+        self.chaseRemoved = self.chaseConfig -- so adding it back keeps its settings
+        self.chaseConfig = nil
+        self.chaseSelected = nil
+    else
+        self.chaseConfig = self.chaseRemoved or Chase.normalizeConfig({})
+        self.chaseSelected = "demon"
+    end
+    self.chaseFieldIndex = 1
+    self.chaseDrag = nil
+end
+
+function Setup:getSelectedSection()
+    return self.chaseConfig and self.chaseConfig.sections[self.chaseSelected]
+end
+
+-- The demon uses the last section at or before it, so they stay in column order.
+function Setup:setSectionColumn(section, tx)
+    section.tx = clamp(tx, 1, (Tilemap.dimensions(self.tileLayout)))
+    local sections = self.chaseConfig.sections
+    table.sort(sections, function(a, b) return a.tx < b.tx end)
+    for i, s in ipairs(sections) do
+        if s == section then self.chaseSelected = i end
+    end
+end
+
+function Setup:addChaseSection()
+    local cfg = self.chaseConfig
+    if not cfg then return end
+    local tx = math.floor(self:newPiecePos() / Tilemap.TILE_SIZE) + 1
+    local speed = cfg.sections[1].speed
+    for _, s in ipairs(cfg.sections) do
+        if s.tx <= tx then speed = s.speed end
+    end
+    local section = { tx = tx, speed = speed }
+    cfg.sections[#cfg.sections + 1] = section
+    self:setSectionColumn(section, tx)
+    self.chaseFieldIndex = #Setup.CHASE_FIELDS + 2
+end
+
+-- Removes the selected section, or the demon when that is selected. A demon
+-- always keeps one section.
+function Setup:deleteChaseSelection()
+    if self.chaseSelected == "demon" then
+        self:toggleChase()
+    elseif self:getSelectedSection() and #self.chaseConfig.sections > 1 then
+        table.remove(self.chaseConfig.sections, self.chaseSelected)
+        self.chaseSelected = math.min(self.chaseSelected, #self.chaseConfig.sections)
+    end
+    self.chaseDrag = nil
+end
+
+function Setup:cycleChaseSection(dir)
+    if not self.chaseConfig then return end
+    local n = #self.chaseConfig.sections
+    local cur = self:getSelectedSection() and self.chaseSelected or (dir > 0 and 0 or 1)
+    self.chaseSelected = (cur - 1 + dir) % n + 1
+    self.chaseFieldIndex = #Setup.CHASE_FIELDS + 2
+end
+
+-- Field definition i and the table it edits.
+function Setup:chaseField(i)
+    local n = #Setup.CHASE_FIELDS
+    if i <= n then
+        return Setup.CHASE_FIELDS[i], self.chaseConfig
+    end
+    local section = self:getSelectedSection()
+    if section then
+        return Setup.CHASE_SECTION_FIELDS[i - n], section
+    end
+end
+
+function Setup:adjustChaseField(dir)
+    if not self.chaseConfig then return end
+    local fd, target = self:chaseField(self.chaseFieldIndex)
+    if not fd then return end
+    local value = roundTo(clamp(target[fd.key] + fd.step * dir, fd.min, fd.max), fd.decimals)
+    if fd.key == "tx" then
+        self:setSectionColumn(target, value)
+        return
+    end
+    target[fd.key] = value
+    if fd.key == "minSpeed" then
+        target.maxSpeed = math.max(target.maxSpeed, value)
+    elseif fd.key == "maxSpeed" then
+        target.minSpeed = math.min(target.minSpeed, value)
+    end
+end
+
+-- The start is usually left of the map, where its marker waits at the edge.
+function Setup:chaseMarkerX(which)
+    if which == "demon" then
+        return clamp(self.chaseConfig.startX, 6, (self:getWorldSize()))
+    end
+    return (self.chaseConfig.sections[which].tx - 1) * Tilemap.TILE_SIZE
+end
+
+function Setup:chaseHitTest(x)
+    if not self.chaseConfig then return nil end
+    local best, bestD = nil, 8
+    for i = 0, #self.chaseConfig.sections do
+        local which = (i == 0) and "demon" or i
+        local d = math.abs(self:chaseMarkerX(which) - x)
+        if d < bestD or (d == bestD and best and which == self.chaseSelected) then
+            best, bestD = which, d
+        end
+    end
+    return best
+end
+
+function Setup:chaseMousepressed(x, y, wx, button)
+    if button == 1 and pointInRect(x, y, Setup.CHASE_PANEL) then
+        if pointInRect(x, y, Setup.CHASE_BTN_TOGGLE) then
+            self:toggleChase()
+        elseif not self.chaseConfig then
+            return
+        elseif pointInRect(x, y, Setup.CHASE_BTN_ADD_SECTION) then
+            self:addChaseSection()
+        else
+            local sel = self:getSelectedSection() and self.chaseSelected
+            local first, last = listPage(sel, #self.chaseConfig.sections, Setup.CHASE_LIST_ROWS)
+            for i = first, last do
+                local r = chaseListRect(i - first + 1)
+                if pointInRect(x, y, r) then
+                    self.chaseSelected = i
+                    self.chaseFieldIndex = #Setup.CHASE_FIELDS + 2
+                    if x >= r.x + r.w - 26 then
+                        self:deleteChaseSelection()
+                    end
+                    return
+                end
+            end
+            for i = 1, #Setup.CHASE_FIELDS + #Setup.CHASE_SECTION_FIELDS do
+                if self:chaseField(i) and pointInRect(x, y, chaseFieldRect(i)) then
+                    self.chaseFieldIndex = i
+                    local minus, plus = chaseFieldButtonRects(i)
+                    if pointInRect(x, y, minus) then
+                        self:adjustChaseField(-1)
+                    elseif pointInRect(x, y, plus) then
+                        self:adjustChaseField(1)
+                    end
+                    return
+                end
+            end
+        end
+    elseif y >= Setup.WORLD_TOP and y < Setup.WORLD_BOTTOM then
+        self.chaseSelected = self:chaseHitTest(wx)
+        if button == 2 then
+            self:deleteChaseSelection()
+        elseif self.chaseSelected then
+            self.chaseFieldIndex = (self.chaseSelected == "demon") and 1 or #Setup.CHASE_FIELDS + 2
+            self.chaseDrag = true
+        end
+    end
+end
+
+function Setup:updateChaseDrag(wx)
+    if self.chaseSelected == "demon" then
+        self.chaseConfig.startX = clamp(roundTo(wx), 0, (self:getWorldSize()))
+    elseif self:getSelectedSection() then
+        self:setSectionColumn(self:getSelectedSection(), math.floor(wx / Tilemap.TILE_SIZE + 0.5) + 1)
+    end
+end
+
 function Setup:mousepressed(x, y, button, tilemap, platforms)
     if self.savePrompt then
         return nil
@@ -1764,6 +2064,12 @@ function Setup:mousepressed(x, y, button, tilemap, platforms)
         elseif pointInRect(x, y, Setup.BTN_GOAL) then
             self:setTool("goal")
             return nil
+        elseif pointInRect(x, y, Setup.BTN_CHASE) then
+            self:setTool("chase")
+            return nil
+        elseif pointInRect(x, y, Setup.BTN_BOSS) then
+            self:setTool("boss")
+            return nil
         elseif pointInRect(x, y, Setup.BTN_ADD_COLS) then
             self:extendCols(Setup.GROW_STEP)
             return nil
@@ -1792,6 +2098,14 @@ function Setup:mousepressed(x, y, button, tilemap, platforms)
         return nil
     end
 
+    if self.tool == "chase" then
+        self:chaseMousepressed(x, y, wx, button)
+        return nil
+    elseif self.tool == "boss" then
+        self:bossMousepressed(x, y, wx, wy, button)
+        return nil
+    end
+
     if self.tool == "tiles" then
         if button == 1 and pointInRect(x, y, Setup.TILE_PANEL) then
             for i = 1, #Tilemap.TILE_ORDER do
@@ -1817,13 +2131,16 @@ function Setup:mousepressed(x, y, button, tilemap, platforms)
             elseif pointInRect(x, y, Setup.PLATFORM_BTN_ADD_SWING) then
                 self:addPlatform("swing")
                 return nil
+            elseif pointInRect(x, y, Setup.PLATFORM_BTN_ADD_CRUMBLE) then
+                self:addPlatform("crumble")
+                return nil
             elseif pointInRect(x, y, Setup.PLATFORM_BTN_DELETE) then
                 self:deleteSelectedPlatform()
                 return nil
             elseif pointInRect(x, y, Setup.PLATFORM_PANEL) then
-                local shown = math.min(#self.platformConfigs, 5)
-                for i = 1, shown do
-                    if pointInRect(x, y, platformListRect(i)) then
+                local first, last = listPage(self.platformSelected, #self.platformConfigs, 5)
+                for i = first, last do
+                    if pointInRect(x, y, platformListRect(i - first + 1)) then
                         self.platformSelected = i
                         self.platformFieldIndex = 1
                         return nil
@@ -1898,10 +2215,19 @@ function Setup:mousepressed(x, y, button, tilemap, platforms)
             elseif pointInRect(x, y, Setup.HAZARD_BTN_ADD_NET) then
                 self:addHazard("net")
                 return nil
+            elseif pointInRect(x, y, Setup.HAZARD_BTN_ADD_LAVA) then
+                self:addHazard("lava")
+                return nil
+            elseif pointInRect(x, y, Setup.HAZARD_BTN_ADD_FIREBALL) then
+                self:addHazard("fireball")
+                return nil
+            elseif pointInRect(x, y, Setup.HAZARD_BTN_ADD_SHIFTER) then
+                self:addHazard("shifter")
+                return nil
             elseif pointInRect(x, y, Setup.HAZARD_PANEL) then
-                local shown = math.min(#self.hazardConfigs, 6)
-                for i = 1, shown do
-                    local r = hazardListRect(i)
+                local first, last = listPage(self.hazardSelected, #self.hazardConfigs, 6)
+                for i = first, last do
+                    local r = hazardListRect(i - first + 1)
                     if pointInRect(x, y, r) then
                         local delR = { x = r.x + r.w - 26, y = r.y, w = 22, h = r.h }
                         if pointInRect(x, y, delR) then
@@ -1944,7 +2270,7 @@ function Setup:mousepressed(x, y, button, tilemap, platforms)
                 local orig = {
                     x = cfg.x, y = cfg.y, w = cfg.w, h = cfg.h,
                     angle = cfg.angle, strength = cfg.strength,
-                    damage = cfg.damage, buoyancy = cfg.buoyancy,
+                    damage = cfg.damage, buoyancy = cfg.buoyancy, triggerX = cfg.triggerX,
                 }
                 if cfg.points then
                     orig.points = {}
@@ -2174,6 +2500,16 @@ function Setup:mousemoved(x, y, tilemap, platforms)
             self:setDoghouseTile(tx, ty)
         end
         return
+    elseif self.tool == "chase" then
+        if self.chaseDrag and self.chaseConfig then
+            self:updateChaseDrag(wx)
+        end
+        return
+    elseif self.tool == "boss" then
+        if self.bossDrag then
+            self:updateBossDrag(wx, wy, tilemap)
+        end
+        return
     end
 
     if self.patrolDrag then
@@ -2239,6 +2575,8 @@ function Setup:mousereleased(button)
         self.hazardDrag = nil
         self.decorDrag = nil
         self.goalDrag = nil
+        self.chaseDrag = nil
+        self.bossDrag = nil
     elseif button == 3 then
         self.panDrag = nil
     end
@@ -2362,15 +2700,16 @@ local function drawPlatformPanel(setup, platforms)
 
     UI.button(Setup.PLATFORM_BTN_ADD_GLIDE, "+ Glide", { style = "primary" })
     UI.button(Setup.PLATFORM_BTN_ADD_SWING, "+ Swing", { style = "primary" })
+    UI.button(Setup.PLATFORM_BTN_ADD_CRUMBLE, "+ Crumble", { style = "primary" })
     UI.button(Setup.PLATFORM_BTN_DELETE, "Delete", { style = "danger" })
 
-    local shown = math.min(#setup.platformConfigs, 5)
-    if shown == 0 then
-        UI.empty(p.x + 12, p.y + 76, p.w - 24, "No platforms yet.\nAdd a Glide or Swing above.")
+    local first, last = listPage(setup.platformSelected, #setup.platformConfigs, 5)
+    if #setup.platformConfigs == 0 then
+        UI.empty(p.x + 12, p.y + 76, p.w - 24, "No platforms yet.\nAdd one above.")
     end
     local mx, my = love.mouse.getPosition()
-    for i = 1, shown do
-        local r = platformListRect(i)
+    for i = first, last do
+        local r = platformListRect(i - first + 1)
         local cfg = setup.platformConfigs[i]
         local active = (i == setup.platformSelected)
         local hovered = not active and mx >= r.x and mx <= r.x + r.w and my >= r.y and my <= r.y + r.h
@@ -2393,8 +2732,8 @@ local function drawPlatformPanel(setup, platforms)
         local kw = love.graphics.getFont():getWidth(idxLabel)
         UI.text(r.x + 8 + kw + 10, r.y + 2, PLATFORM_LABELS[cfg.kind], active and UI.COLORS.text or UI.COLORS.muted)
     end
-    if #setup.platformConfigs > shown then
-        UI.text(p.x + 14, p.y + 68 + shown * 20, ("+%d more — click one on the map"):format(#setup.platformConfigs - shown), UI.COLORS.dim)
+    if #setup.platformConfigs > 5 then
+        UI.text(p.x + 14, p.y + 168, ("%d-%d of %d · [ ] steps through"):format(first, last, #setup.platformConfigs), UI.COLORS.dim)
     end
 
     local cfg = setup:getSelectedPlatform()
@@ -2408,7 +2747,7 @@ local function drawPlatformPanel(setup, platforms)
             UI.fieldRow(r, fd.label, formatFieldValue(fd, value), active, minus, plus)
         end
     else
-        UI.empty(p.x + 12, p.y + 190, p.w - 24, "Select a platform to edit its values.\nUse + Glide or + Swing to add one.")
+        UI.empty(p.x + 12, p.y + 190, p.w - 24, "Select a platform to edit its values.\nUse the buttons above to add one.")
     end
 end
 
@@ -2436,6 +2775,22 @@ function Setup:drawWorld(tilemap, showFullDebug, platforms)
                 local y0 = cfg.y - cfg.h * 0.5
                 love.graphics.setColor(1.0, 0.95, 0.35, 1.0)
                 love.graphics.rectangle("line", x0 - 3, y0 - 3, cfg.w + 6, cfg.h + 6)
+                for _, h in ipairs(Setup.hazardHandles(cfg)) do
+                    love.graphics.setColor(1.0, 0.92, 0.45, 0.6)
+                    if h.part == "trigger" then
+                        love.graphics.line(h.x, 0, h.x, tilemap.height)
+                        love.graphics.print("TRIGGER", h.x + 8, h.y - 18)
+                    else
+                        love.graphics.line(cfg.x, cfg.y, h.x, h.y)
+                        if h.part == "dest" then
+                            love.graphics.rectangle("line", h.x - cfg.w * 0.5, h.y - cfg.h * 0.5, cfg.w, cfg.h)
+                        end
+                    end
+                    love.graphics.setColor(1.0, 0.92, 0.45, 1.0)
+                    love.graphics.circle("fill", h.x, h.y, 6)
+                    love.graphics.setColor(0.1, 0.08, 0.04, 1.0)
+                    love.graphics.circle("line", h.x, h.y, 6)
+                end
                 if cfg.kind == "bounce" then
                     local ang = math.rad(cfg.angle or 270)
                     local hx = cfg.x + math.cos(ang) * 32
@@ -2488,6 +2843,30 @@ function Setup:drawWorld(tilemap, showFullDebug, platforms)
         love.graphics.rectangle("line", (tx - 1) * ts, (ty - 1) * ts, ts, ts)
     end
 
+    self:drawBossWorld(tilemap)
+
+    -- Chase demon start and speed sections
+    if self.chaseConfig then
+        local active = (self.tool == "chase")
+        love.graphics.setFont(UI.font(10))
+        local function marker(which, label, r, g, b, row)
+            local x = self:chaseMarkerX(which)
+            local selected = active and self.chaseSelected == which
+            love.graphics.setColor(r, g, b, selected and 1 or active and 0.75 or 0.25)
+            love.graphics.setLineWidth(selected and 3 or 1)
+            love.graphics.line(x, 0, x, tilemap.height)
+            love.graphics.setLineWidth(1)
+            if active then
+                love.graphics.print(label, x + 6, self.camY + 72 + row * 14)
+            end
+        end
+        for i, s in ipairs(self.chaseConfig.sections) do
+            marker(i, ("%d px/s"):format(s.speed), 1.0, 0.75, 0.3, 1)
+        end
+        marker("demon", ("DEMON START %d"):format(self.chaseConfig.startX), 1.0, 0.3, 0.3, 0)
+        love.graphics.setFont(UI.font(12))
+    end
+
     -- Objective marker: doghouse return zone
     if self.objective and self.objective.doghouse then
         local dh = self.objective.doghouse
@@ -2532,7 +2911,7 @@ function Setup:drawWorld(tilemap, showFullDebug, platforms)
     for i, sp in ipairs(self.enemySpawns) do
         local def = Archetypes.get(sp.archetype)
         local ex, ey = Setup.getWorldPos(def.id, sp.tx, sp.ty, tilemap)
-        local tag = ("#%d [%s]"):format(i, def.key)
+        local tag = sp.boss and ("#%d %s"):format(i, Setup.bossName(sp)) or ("#%d [%s]"):format(i, def.key)
         local alpha = (focusEnemy and i ~= focusEnemy) and 0.45 or 1
         drawSpawnMarker(def, ex, ey, false, self.selected == i, tag, alpha)
         if self.selected == i then
@@ -2707,13 +3086,17 @@ local function drawHazardPanel(setup)
     UI.button(Setup.HAZARD_BTN_ADD_TARGET, "+ Target", { style = "primary" })
     UI.button(Setup.HAZARD_BTN_ADD_NET, "+ Net", { style = "primary" })
 
-    local shown = math.min(#setup.hazardConfigs, 6)
-    if shown == 0 then
-        UI.empty(p.x + 12, p.y + 96, p.w - 24, "No hazards or devices yet.\nAdd one above (gates need a trigger on a channel).")
+    UI.button(Setup.HAZARD_BTN_ADD_LAVA, "+ Lava", { style = "primary" })
+    UI.button(Setup.HAZARD_BTN_ADD_FIREBALL, "+ Fireball", { style = "primary" })
+    UI.button(Setup.HAZARD_BTN_ADD_SHIFTER, "+ Shifter", { style = "primary" })
+
+    local first, last = listPage(setup.hazardSelected, #setup.hazardConfigs, 6)
+    if #setup.hazardConfigs == 0 then
+        UI.empty(p.x + 12, p.y + 122, p.w - 24, "No hazards or devices yet.\nAdd one above (gates need a trigger on a channel).")
     end
     local mx, my = love.mouse.getPosition()
-    for i = 1, shown do
-        local r = hazardListRect(i)
+    for i = first, last do
+        local r = hazardListRect(i - first + 1)
         local cfg = setup.hazardConfigs[i]
         local active = (i == setup.hazardSelected)
         local hovered = not active and mx >= r.x and mx <= r.x + r.w and my >= r.y and my <= r.y + r.h
@@ -2764,7 +3147,7 @@ local function drawHazardPanel(setup)
             UI.fieldRow(r, fd.label, valueStr, active, minus, plus)
         end
     else
-        UI.empty(p.x + 12, p.y + 228, p.w - 24, "Select a hazard or device to edit its values.\nUse the buttons above to add one.")
+        UI.empty(p.x + 12, p.y + 254, p.w - 24, "Select a hazard or device to edit its values.\nUse the buttons above to add one.")
     end
 end
 
@@ -2816,6 +3199,54 @@ local function drawGoalPanel(setup)
     UI.text(p.x + 14, y + 16, "grab the bone, and return it to the doghouse.", UI.COLORS.dim)
 end
 
+local function drawChasePanel(setup)
+    local p = Setup.CHASE_PANEL
+    local cfg = setup.chaseConfig
+    local accent = { 1.0, 0.42, 0.36, 1.0 }
+    UI.panel(p, accent)
+    UI.header(p, "CHASE DEMON", cfg and "Chases the player from the left" or "None in this level", accent)
+    UI.button(Setup.CHASE_BTN_TOGGLE, cfg and "E · Remove demon" or "E · + Demon", { style = cfg and "danger" or "primary" })
+    if not cfg then
+        UI.empty(p.x + 12, p.y + 96, p.w - 24, "Add a demon to turn this into a chase level.\n\nPut the player on the left, the doghouse on the right, and let the player start with the bone (Goal tool, B).")
+        return
+    end
+    UI.button(Setup.CHASE_BTN_ADD_SECTION, "+ Speed section", { style = "primary" })
+
+    local selected = setup:getSelectedSection() and setup.chaseSelected
+    UI.section(p.x + 14, p.y + 212, p.w - 28, ("SPEED SECTIONS · %d"):format(#cfg.sections))
+    local first, last = listPage(selected, #cfg.sections, Setup.CHASE_LIST_ROWS)
+    for i = first, last do
+        local r = chaseListRect(i - first + 1)
+        local active = (i == selected)
+        UI.setColor(active and UI.COLORS.rowActive or UI.COLORS.row)
+        love.graphics.rectangle("fill", r.x, r.y, r.w, r.h, 3, 3)
+        UI.setColor(active and accent or UI.COLORS.dim, 0.7)
+        love.graphics.rectangle("line", r.x, r.y, r.w, r.h, 3, 3)
+        local s = cfg.sections[i]
+        UI.text(r.x + 8, r.y + 2, ("#%d  from column %d  %d px/s"):format(i, s.tx, s.speed), active and UI.COLORS.text or UI.COLORS.muted)
+        if #cfg.sections > 1 then
+            UI.button({ x = r.x + r.w - 24, y = r.y + 1, w = 20, h = r.h - 2 }, "X", { style = "danger" })
+        end
+    end
+
+    for i = 1, #Setup.CHASE_FIELDS + #Setup.CHASE_SECTION_FIELDS do
+        local fd, target = setup:chaseField(i)
+        if fd then
+            local minus, plus = chaseFieldButtonRects(i)
+            UI.fieldRow(chaseFieldRect(i), fd.label, formatFieldValue(fd, target[fd.key]), i == setup.chaseFieldIndex, minus, plus)
+        end
+    end
+    if not selected then
+        UI.text(p.x + 14, p.y + 366, "Select a section to edit its column and speed.", UI.COLORS.dim)
+    end
+
+    local obj = setup.objective
+    local ready = obj.enabled and obj.startWithPlayer
+    UI.text(p.x + 14, p.y + 424, "Drag the lines on the map to move them.", UI.COLORS.dim)
+    UI.text(p.x + 14, p.y + 444, ready and "The player starts with the bone."
+        or "The player does not start with the bone (Goal tool, B).", ready and UI.COLORS.dim or UI.COLORS.key)
+end
+
 function Setup:drawUI(tilemap, showFullDebug, platforms)
     love.graphics.setFont(UI.font(12))
 
@@ -2827,6 +3258,8 @@ function Setup:drawUI(tilemap, showFullDebug, platforms)
         { id = "hazards", rect = Setup.BTN_HAZARDS, label = "[H] Hazards" },
         { id = "decor", rect = Setup.BTN_DECOR, label = "[G] Decor" },
         { id = "goal", rect = Setup.BTN_GOAL, label = "[O] Goal" },
+        { id = "chase", rect = Setup.BTN_CHASE, label = "[C] Chase" },
+        { id = "boss", rect = Setup.BTN_BOSS, label = "[K] Boss" },
     }
     for _, tool in ipairs(tools) do
         UI.button(tool.rect, tool.label, {
@@ -2884,6 +3317,11 @@ function Setup:drawUI(tilemap, showFullDebug, platforms)
             obj.doghouse.tx,
             obj.doghouse.ty
         )
+    elseif self.tool == "chase" then
+        targetLabel = self.chaseConfig and ("Chase demon · %d sections"):format(#self.chaseConfig.sections) or "No chase demon"
+    elseif self.tool == "boss" then
+        local sp = self:getBoss()
+        targetLabel = sp and Setup.bossName(sp) or "No boss"
     elseif self.selected == "player" then
         targetLabel = "Player · " .. Archetypes.get(self.playerSpawn.archetype).name
     elseif type(self.selected) == "number" and self.enemySpawns[self.selected] then
@@ -2901,6 +3339,8 @@ function Setup:drawUI(tilemap, showFullDebug, platforms)
         hazards = "Hazards",
         decor = "Decor",
         goal = "Goal",
+        chase = "Chase",
+        boss = "Boss",
     }
     local font = love.graphics.getFont()
     local bx = UI.badge(18, 8, "SETUP", UI.COLORS.accent)
@@ -2974,6 +3414,10 @@ function Setup:drawUI(tilemap, showFullDebug, platforms)
         drawDecorPanel(self)
     elseif self.tool == "goal" then
         drawGoalPanel(self)
+    elseif self.tool == "chase" then
+        drawChasePanel(self)
+    elseif self.tool == "boss" then
+        self:drawBossPanel()
     end
 
     -- Contextual control hints strip (above the bottom archetype bar)
@@ -3014,6 +3458,22 @@ function Setup:drawUI(tilemap, showFullDebug, platforms)
             { "RMB", "Reset to spawn" },
             { "[ ]", "Carrier" },
             { "E", "On / Off" },
+        }
+    elseif self.tool == "chase" then
+        helpHints = {
+            { "LMB", "Drag line" },
+            { "RMB", "Remove" },
+            { "[ ]", "Section" },
+            { "-/=", "Field" },
+            { "E", "Add / remove demon" },
+        }
+    elseif self.tool == "boss" then
+        helpHints = {
+            { "1-4", "Boss" },
+            { "LMB", "Drag" },
+            { "RMB", "Remove boss / hole" },
+            { "[ ]", "Hole" },
+            { "-/=", "Field" },
         }
     else
         helpHints = {
@@ -3096,5 +3556,7 @@ function Setup:draw(tilemap, showFullDebug, platforms)
     self:drawWorld(tilemap, showFullDebug, platforms)
     self:drawUI(tilemap, showFullDebug, platforms)
 end
+
+require("src.boss_editor")(Setup)
 
 return Setup

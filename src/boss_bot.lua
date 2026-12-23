@@ -156,7 +156,8 @@ PLANS.charger = {
     end,
     net = function(self, intent)
         local e = self.boss.enemy
-        local lever, net = self:find("lever", nil, e.x), self:find("net", nil, e.x)
+        local lever, net = self:netParts("lever")
+        if not lever then return end
         local there = self:runTo(intent, lever.x)
         if there and math.abs(e.x - net.x) < net.w * 0.5 and not self.sim.hazards.channelOn[lever.channel] then
             self:note("pull the net")
@@ -211,8 +212,8 @@ PLANS.leaper = {
                 self:runTo(intent, spring.x + side * 270)
             end
             if b.round == 2 and b.timer > 0.25 then
-                local bell = self:find("attack_switch", "A", p.x)
-                self:shootAt(intent, bell.x, bell.y)
+                local bell = self:find("attack_switch", spring.channel, p.x)
+                if bell then self:shootAt(intent, bell.x, bell.y) end
             end
             -- Still too close as it lands: hop the ground shock.
             if b.falling and b.groundY - e.y < 90 and math.abs(p.x - b.targetX) < 170 then
@@ -221,6 +222,7 @@ PLANS.leaper = {
         elseif b.state ~= "DIZZY" and b.state ~= "FLUNG" and b.state ~= "BRAKE" then
             spring = self:find("bounce", nil, p.x)
             self.spring = spring
+            if not spring then return end
             local wait = spring.x + (p.x < spring.x and -1 or 1) * (b.round == 3 and 100 or 66)
             intent.barkHeld = b.round == 3 and b.state == "WINDUP"
             if math.abs(p.x - e.x) < 110 then
@@ -235,7 +237,8 @@ PLANS.leaper = {
     end,
     net = function(self, intent)
         local e = self.boss.enemy
-        local bell, net = self:find("attack_switch", "D", e.x), self:find("net", nil, e.x)
+        local bell, net = self:netParts("attack_switch")
+        if not bell then return end
         local there = self:runTo(intent, bell.x - 60)
         if there and math.abs(e.x - net.x) < net.w * 0.5 - 20 then
             self:shootAt(intent, bell.x, bell.y)
@@ -277,7 +280,7 @@ PLANS.burrower = {
         local real = b.state == "WINDUP" and (b.feints or 0) == 0
         if b.round == 1 then
             local lever = self:find("lever", hole.channel, hole.x)
-            if self:runTo(intent, lever.x) and real and not b:lidShut(hole) and left < 0.8 then
+            if lever and self:runTo(intent, lever.x) and real and not b:lidShut(hole) and left < 0.8 then
                 intent.interact = true
             end
         elseif b.round == 2 then
@@ -294,7 +297,8 @@ PLANS.burrower = {
     end,
     net = function(self, intent)
         local e = self.boss.enemy
-        local bell, net = self:find("echo_sensor", "D", e.x), self:find("net", nil, e.x)
+        local bell, net = self:netParts("echo_sensor")
+        if not bell then return end
         local there = self:runTo(intent, bell.x - 60)
         if there and math.abs(e.x - net.x) < net.w * 0.5 - 20 then
             self:tapBark(intent)
@@ -320,7 +324,9 @@ PLANS.swooper = {
                 hog = o
             end
         end
-        if b.state == "PROWL" or b.state == "BRAKE" then
+        if not hog then
+            return self:dodge(intent)
+        elseif b.state == "PROWL" or b.state == "BRAKE" then
             -- Round 1: stay beside the hedgehog. Later: keep it just out of the lane.
             local gap = b.round == 1 and 110 or 330
             local dx = p.x - hog.x
@@ -349,7 +355,8 @@ PLANS.swooper = {
     end,
     net = function(self, intent)
         local e = self.boss.enemy
-        local plate, net = self:find("plate", nil, e.x), self:find("net", nil, e.x)
+        local plate, net = self:netParts("plate")
+        if not plate then return end
         self:runTo(intent, math.abs(e.x - net.x) < net.w * 0.5 and plate.x or plate.x - 70)
     end,
     dodge = BossBot.dodge,
@@ -416,6 +423,17 @@ function BossBot:hopThreats(intent)
         if s.team == "enemy" and s.alive and math.abs(s.y - p.y) < 50 and soon(s.x, s.vx) then
             intent.jumpPressed, intent.jumpHeld = p.onGround, true
         end
+    end
+end
+
+-- The lair net and the device of this kind that drops it, or nil when an
+-- unfinished level lacks either.
+function BossBot:netParts(kind)
+    local x = self.boss.enemy.x
+    local net = self:find("net", nil, x)
+    local device = net and self:find(kind, net.channel, x)
+    if device then
+        return device, net
     end
 end
 

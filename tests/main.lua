@@ -2600,6 +2600,275 @@ test("chase: settings and new level pieces round-trip", function()
     expect(a.chaseConfig == nil and Sim.new(Levels.builtinData("escape_lockdown")).chase == nil, "other levels have no demon")
 end)
 
+-- An editor on a wide level, with helpers that go through the real mouse input.
+local function chaseEditor(tool)
+    local Tilemap = require("src.tilemap")
+    local setup = Setup.new()
+    setup:fromData(Levels.builtinData("escape_hellhound"))
+    setup:setTool(tool)
+    setup.camX = 3200
+    local map = Tilemap.new(setup.tileLayout)
+    local ed = { setup = setup }
+    function ed.click(rect, button)
+        setup:mousepressed(rect.x + rect.w / 2, rect.y + rect.h / 2, button or 1, map)
+        setup:mousereleased(button or 1)
+    end
+    function ed.drag(x1, y1, x2, y2) -- world coordinates
+        setup:mousepressed(x1 - setup.camX, y1 - setup.camY, 1, map)
+        setup:mousemoved(x2 - setup.camX, y2 - setup.camY, map)
+        setup:mousereleased(1)
+    end
+    return ed
+end
+
+test("chase: the editor adds, edits and deletes lava, fireballs, shifters and crumbling platforms", function()
+    local ed = chaseEditor("hazards")
+    local setup = ed.setup
+    local function onScreen(cfg)
+        return cfg.x > setup.camX and cfg.x < setup.camX + Setup.HAZARD_PANEL.x
+    end
+    local before = #setup.hazardConfigs
+    for _, kind in ipairs({ "lava", "fireball", "shifter" }) do
+        ed.click(Setup["HAZARD_BTN_ADD_" .. kind:upper()])
+        local cfg = setup:getSelectedHazard()
+        expect(#setup.hazardConfigs == before + 1 and cfg.kind == kind, kind .. " is added and selected")
+        expect(onScreen(cfg), kind .. " appears in view")
+        local norm = Hazards.normalizeConfig(cfg)
+        for i, fd in ipairs(Setup.HAZARD_FIELDS[kind]) do
+            expect(norm[fd.key] == cfg[fd.key], kind .. " starts with a valid " .. fd.key)
+            local old = cfg[fd.key]
+            setup.hazardFieldIndex = i
+            setup:keypressed("=")
+            expect(cfg[fd.key] ~= old, kind .. " field can be edited: " .. fd.key)
+        end
+        local saved = Setup.new()
+        saved:fromData(setup:toData())
+        for _, fd in ipairs(Setup.HAZARD_FIELDS[kind]) do
+            expect(math.abs(saved.hazardConfigs[before + 1][fd.key] - cfg[fd.key]) < 1e-6, kind .. " saves " .. fd.key)
+        end
+        setup:keypressed("delete")
+        expect(#setup.hazardConfigs == before, kind .. " is deleted")
+    end
+
+    setup:setTool("platforms")
+    before = #setup.platformConfigs
+    ed.click(Setup.PLATFORM_BTN_ADD_CRUMBLE)
+    local cfg = setup:getSelectedPlatform()
+    expect(#setup.platformConfigs == before + 1 and cfg.kind == "crumble" and onScreen(cfg), "crumble is added in view")
+    local w = cfg.w
+    setup:keypressed("=")
+    expect(cfg.w == w + 4, "crumble width can be edited")
+    local saved = Setup.new()
+    saved:fromData(setup:toData())
+    expect(saved.platformConfigs[before + 1].kind == "crumble" and saved.platformConfigs[before + 1].w == w + 4, "crumble saves")
+    ed.click(Setup.PLATFORM_BTN_DELETE)
+    expect(#setup.platformConfigs == before, "crumble is deleted")
+end)
+
+test("chase: shifter and fireball handles can be dragged on the map", function()
+    local ed = chaseEditor("hazards")
+    local setup = ed.setup
+    setup.hazardConfigs = {}
+    setup:addHazard("shifter")
+    local s = setup:getSelectedHazard()
+    ed.drag(s.x + s.dx, s.y + s.dy, s.x + 80, s.y + 40)
+    expect(s.dx == 80 and s.dy == 40, "destination handle")
+    ed.drag(s.triggerX, s.y, s.x - 300, s.y)
+    expect(s.triggerX == s.x - 300, "trigger handle")
+    ed.drag(s.x, s.y, s.x + 64, s.y)
+    expect(s.triggerX == s.x - 300 and s.dx == 80, "moving the block takes its trigger along")
+    setup.hazardConfigs = {}
+    setup:addHazard("fireball")
+    local f = setup:getSelectedHazard()
+    ed.drag(f.x, f.y - f.rise, f.x, f.y - 100)
+    expect(f.rise == 100, "fireball height handle")
+end)
+
+test("chase: the editor adds, edits and removes the demon and its speed sections", function()
+    local ed = chaseEditor("chase")
+    local setup = ed.setup
+    ed.click(Setup.CHASE_BTN_TOGGLE)
+    expect(setup.chaseConfig == nil and setup:toData().chase == nil, "demon removed")
+    ed.click(Setup.CHASE_BTN_TOGGLE)
+    expect(setup.chaseConfig.gap == 340 and #setup.chaseConfig.sections == 5, "adding it back restores its settings")
+
+    setup:fromData(Levels.builtinData("escape_lockdown"))
+    setup:setTool("chase")
+    setup.camX = 0
+    ed.click(Setup.CHASE_BTN_TOGGLE)
+    local cfg = setup.chaseConfig
+    expect(cfg and #cfg.sections == 1, "a new demon has one section")
+    for i, fd in ipairs(Setup.CHASE_FIELDS) do
+        local old = cfg[fd.key]
+        setup.chaseFieldIndex = i
+        setup:keypressed("=")
+        expect(cfg[fd.key] > old, "demon field can be edited: " .. fd.key)
+    end
+    setup.chaseFieldIndex = 4
+    for _ = 1, 100 do setup:keypressed("=") end
+    expect(cfg.maxSpeed >= cfg.minSpeed, "speed limits never cross")
+
+    ed.click(Setup.CHASE_BTN_ADD_SECTION)
+    local section = setup:getSelectedSection()
+    expect(#cfg.sections == 2 and section == cfg.sections[2], "section added and selected")
+    setup:keypressed("=")
+    expect(section.speed == 210, "section speed can be edited")
+    ed.drag((section.tx - 1) * 32, 300, 9 * 32, 300)
+    expect(section.tx == 10, "section dragged to column 10")
+    ed.drag(6, 300, 40, 300)
+    expect(cfg.startX == 40, "demon start dragged")
+
+    local saved = Setup.new()
+    saved:fromData(setup:toData())
+    expect(saved.chaseConfig.startX == 40 and saved.chaseConfig.sections[2].tx == 10
+        and saved.chaseConfig.sections[2].speed == 210, "demon saves")
+    expect(Sim.new(setup:toData()).chase, "the edited level has a demon")
+
+    ed.click({ x = 9 * 32, y = 300, w = 0, h = 0 }, 2)
+    expect(#cfg.sections == 1, "right-click removes a section")
+    setup.chaseSelected = 1
+    setup:keypressed("delete")
+    expect(#cfg.sections == 1, "the last section stays")
+end)
+
+-- An empty flat level, `cols` wide, open in the editor's boss tool.
+local function bossEditor(cols)
+    local layout = {}
+    for r = 1, 18 do
+        layout[r] = (r == 1 or r == 18) and ("#"):rep(cols) or "#" .. ("."):rep(cols - 2) .. "#"
+    end
+    local data = Levels.builtinData("boss_charger")
+    local setup = Setup.new()
+    setup:fromData({
+        playerSpawn = data.playerSpawn, enemySpawns = {}, tileLayout = layout, platforms = {}, hazards = {}, decor = {},
+        objective = { enabled = false, doghouse = data.objective.doghouse },
+    })
+    setup:setTool("boss")
+    local map = require("src.tilemap").new(setup.tileLayout)
+    local ed = { setup = setup }
+    function ed.click(rect, button)
+        setup:mousepressed(rect.x + rect.w / 2, rect.y + rect.h / 2, button or 1, map)
+        setup:mousereleased(button or 1)
+    end
+    function ed.drag(x1, y1, x2, y2)
+        setup:mousepressed(x1 - setup.camX, y1 - setup.camY, 1, map)
+        setup:mousemoved(x2 - setup.camX, y2 - setup.camY, map)
+        setup:mousereleased(1)
+    end
+    return ed
+end
+local BOSS_IDS = { "charger", "leaper", "burrower", "swooper" }
+
+test("boss editor: the built-in boss levels pass their own checklist", function()
+    for _, id in ipairs(BOSS_IDS) do
+        local setup = Setup.new()
+        setup:fromData(Levels.builtinData("boss_" .. id))
+        expect(#setup:bossChecks() >= 5, id .. " has a checklist")
+        for _, c in ipairs(setup:bossChecks()) do
+            expect(c.ok, id .. " is missing: " .. c.label)
+        end
+    end
+end)
+
+test("boss editor: each boss added to an empty level and completed there can be beaten", function()
+    for _, id in ipairs(BOSS_IDS) do
+        local ed = bossEditor(101)
+        ed.click(Setup.BOSS_BTN_KIND[id])
+        ed.click(Setup.BOSS_BTN_FIX)
+        for _, c in ipairs(ed.setup:bossChecks()) do
+            expect(c.ok, id .. " still missing: " .. c.label)
+        end
+        local saved = Setup.new()
+        saved:fromData(ed.setup:toData())
+        local r = Playtest.run(saved:toData(), { maxTime = 200 })
+        print(("  BUILT %-9s won=%s t=%.1fs hp=%d/%d"):format(id, tostring(r.won), r.time, r.hp, r.maxHp))
+        expect(r.won, id .. " should be beatable")
+    end
+end)
+
+test("boss editor: an unfinished arena does not crash the game or the autoplayer", function()
+    for _, id in ipairs(BOSS_IDS) do
+        for _, cols in ipairs({ 24, 101 }) do
+            local ed = bossEditor(cols)
+            ed.click(Setup.BOSS_BTN_KIND[id])
+            for round = 1, 4 do -- 4 = worn out and limping to a lair without a net
+                love.math.setRandomSeed(1)
+                local sim = Sim.new(ed.setup:toData())
+                local boss = sim.enemies[1].boss
+                expect(boss and sim.objective.holder == sim.enemies[1], id .. " holds the bone")
+                boss.round = math.min(round, 3)
+                boss.puff = boss:maxPuff()
+                if round == 4 then
+                    boss.restTime = 0
+                    boss:setState("WORN")
+                end
+                local bot = require("src.autoplayer").new(sim)
+                for _ = 1, 60 * 12 do
+                    sim:step(1 / 60, bot:update(1 / 60))
+                end
+            end
+        end
+    end
+end)
+
+test("boss editor: hole lids avoid channels that a gate already uses", function()
+    local ed = bossEditor(101)
+    ed.setup:addHazard("gate") -- channel A
+    ed.click(Setup.BOSS_BTN_KIND.burrower)
+    ed.click(Setup.BOSS_BTN_FIX)
+    for _, h in ipairs(ed.setup:getBoss().boss.holes) do
+        expect(h.channel ~= "A" and h.channel ~= "D", "lid shares a channel: " .. h.channel)
+    end
+end)
+
+test("boss editor: switching, editing, dragging and removing", function()
+    local ed = bossEditor(101)
+    local setup = ed.setup
+    setup:setTool("hazards")
+    setup:addHazard("lever")
+    setup:setTool("boss")
+    ed.click(Setup.BOSS_BTN_KIND.charger)
+    ed.click(Setup.BOSS_BTN_KIND.swooper)
+    local sp = setup:getBoss()
+    expect(#setup.enemySpawns == 1 and sp.boss.id == "swooper" and sp.archetype == "fly_melee", "one boss per level, switched in place")
+    setup.selected = 1
+    setup:applyArchetypeIndex(1)
+    expect(sp.archetype == "fly_melee", "the actor bar cannot change a boss's body")
+    ed.click(Setup.BOSS_BTN_KIND.burrower)
+
+    local area = sp.boss.areas[1]
+    local from = area.tx1
+    local _, plus = Setup.bossFieldButtons(1)
+    ed.click(plus)
+    expect(area.tx1 == from + 1, "round edge edited with a button")
+    ed.drag((area.tx1 - 1) * 32, 100, 9 * 32, 100)
+    expect(area.tx1 == 10, "round edge dragged")
+    ed.drag(sp.boss.lair * 32 - 16, 100, 90 * 32 - 16, 100)
+    expect(sp.boss.lair == 90, "lair dragged")
+    setup.camX = 320
+    ed.drag(sp.tx * 32 - 16, sp.ty * 32 - 10, 13 * 32 - 16, 17 * 32 - 10)
+    expect(sp.tx == 13 and sp.ty == 17, "boss dragged")
+
+    setup.camX = 0
+    ed.click(Setup.BOSS_BTN_ADD_HOLE)
+    local hole = setup:getSelectedHole()
+    expect(hole and hole.channel == "A", "hole added and selected")
+    setup.bossFieldIndex = #setup:bossFields()
+    setup:keypressed("=")
+    expect(hole.channel == "B", "hole channel edited")
+    local saved = Setup.new()
+    saved:fromData(setup:toData())
+    local b = saved:getBoss().boss
+    expect(b.areas[1].tx1 == 10 and b.lair == 90 and b.holes[1].channel == "B", "arena saves")
+    ed.click({ x = hole.tx * 32 - 16, y = 17 * 32, w = 0, h = 0 }, 2)
+    expect(#sp.boss.holes == 0, "right-click removes a hole")
+
+    ed.click(Setup.BOSS_BTN_REMOVE)
+    expect(not setup:getBoss() and #setup.hazardConfigs == 1, "boss removed, devices kept")
+    ed.click(Setup.BOSS_BTN_KIND.leaper)
+    expect(setup:getBoss().boss.lair == 90, "adding a boss again keeps the arena")
+end)
+
 -- A quiet Stampede with one creature of our choosing standing at x.
 local function stampedeWith(index, x, y)
     love.math.setRandomSeed(1)
